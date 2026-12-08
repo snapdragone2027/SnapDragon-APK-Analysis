@@ -1,0 +1,77 @@
+name: Inspect original SnapTube JavaScript sources
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble and verify original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat base.apk.part0 base.apk.part1 base.apk.part2 > base.apk
+          test "$(wc -c < base.apk | tr -d ' ')" = "30409307"
+          echo "4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb  base.apk" | sha256sum -c -
+      - name: Decode APK and inventory JavaScript and extractor sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jre-headless unzip
+          curl -fsSL --retry 3 "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" -o apktool.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
+          java -jar apktool.jar d base.apk -o decoded -f
+          mkdir -p snap-tube-source/assets snap-tube-source/res-raw snap-tube-source/smali
+          find decoded/assets -type f -print 2>/dev/null | sort > snap-tube-source/assets-index.txt || true
+          find decoded/res/raw -type f -print 2>/dev/null | sort > snap-tube-source/res-raw-index.txt || true
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *.js|*.mjs|*.json|*.html|*.htm|*.zip|*.jsa)
+                mkdir -p "snap-tube-source/assets/$(dirname "${f#decoded/assets/}")"
+                cp -a "$f" "snap-tube-source/assets/${f#decoded/assets/}" ;;
+            esac
+          done < snap-tube-source/assets-index.txt
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *.js|*.mjs|*.json|*.html|*.htm|*.zip|*.jsa)
+                mkdir -p "snap-tube-source/res-raw/$(dirname "${f#decoded/res/raw/}")"
+                cp -a "$f" "snap-tube-source/res-raw/${f#decoded/res/raw/}" ;;
+            esac
+          done < snap-tube-source/res-raw-index.txt
+          grep -R -n -E 'JavaScriptEnvironment|compileOrThrow|online-config|plugins\\.thejeu|api\\.thejeu|videoextractor|extractor.*(js|script)|javascript' decoded/smali* --include='*.smali' > snap-tube-source/extractor-js-references.txt || true
+          grep -R -n -E 'https?://[^" ]+|\\.js([?" ]|$)|onlineConfig|online-config|plugins\\.thejeu|api\\.thejeu' decoded/smali* --include='*.smali' > snap-tube-source/remote-config-and-js-strings.txt || true
+          for f in decoded/smali*/o/td5.smali decoded/smali*/com/snaptubeapp/videoextractor/jsbridge/JavaScriptEnvironment.smali; do
+            if [ -f "$f" ]; then cp --parents "$f" snap-tube-source/smali/; fi
+          done
+          {
+            echo "APK SHA-256: $(sha256sum base.apk | awk '{print $1}')"
+            echo "APK size: $(wc -c < base.apk)"
+            echo "Assets files: $(wc -l < snap-tube-source/assets-index.txt)"
+            echo "Raw resource files: $(wc -l < snap-tube-source/res-raw-index.txt)"
+            echo "JavaScript-like assets:"
+            find snap-tube-source/assets snap-tube-source/res-raw -type f | sort
+            echo "Extractor / JavaScript references:"
+            grep -n -E 'JavaScriptEnvironment|compileOrThrow|online-config|plugins\\.thejeu|api\\.thejeu|videoextractor' snap-tube-source/extractor-js-references.txt | head -250 || true
+          } > snap-tube-source/REPORT.txt
+          cat snap-tube-source/REPORT.txt
+          zip -qr snap-tube-js-source.zip snap-tube-source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snaptube-js-source
+          path: |
+            snap-tube-js-source.zip
+            snap-tube-source/REPORT.txt
+            snap-tube-source/assets-index.txt
+            snap-tube-source/res-raw-index.txt
+            snap-tube-source/extractor-js-references.txt
+            snap-tube-source/remote-config-and-js-strings.txt
+          if-no-files-found: error
+          retention-days: 7
