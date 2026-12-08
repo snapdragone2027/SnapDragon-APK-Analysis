@@ -1,0 +1,72 @@
+name: Inspect original YouTube extractor package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-source-extractor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble and verify the newly uploaded APK parts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat base.apk.part0 base.apk.part1 base.apk.part2 > base.apk
+          test "$(wc -c < base.apk | tr -d ' ')" = "30409307"
+          echo "4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb  base.apk" | sha256sum -c -
+      - name: Decode APK and collect the original extractor package
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jre-headless unzip
+          curl -fsSL --retry 3 "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" -o apktool.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
+          java -jar apktool.jar d base.apk -o decoded -f
+          mkdir -p extractor-source
+          : > extractor-source/manifest.txt
+          found=0
+          for dexdir in decoded/smali*; do
+            [ -d "$dexdir" ] || continue
+            pkg="$dexdir/com/snaptubeapp/videoextractor"
+            if [ -d "$pkg" ]; then
+              mkdir -p "extractor-source/$(basename "$dexdir")/com/snaptubeapp"
+              cp -a "$pkg" "extractor-source/$(basename "$dexdir")/com/snaptubeapp/"
+              find "$pkg" -type f -name '*.smali' | sort >> extractor-source/manifest.txt
+              found=$((found+1))
+            fi
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "Package com/snaptubeapp/videoextractor was not found in decoded APK" >&2
+            exit 1
+          fi
+          grep -R -n -E 'JavaScriptEnvironment|JavaScript' decoded/smali* --include='*.smali' > extractor-source/javascript-environment-references.txt || true
+          {
+            echo "APK SHA-256: $(sha256sum base.apk | awk '{print $1}')"
+            echo "Package roots found: $found"
+            echo "Package smali files: $(wc -l < extractor-source/manifest.txt)"
+            echo "JavaScriptEnvironment matches:"
+            grep -R -n 'JavaScriptEnvironment' decoded/smali* --include='*.smali' || true
+            echo "Top-level classes:"
+            find extractor-source -type f -name '*.smali' | sort | sed 's#^.*/com/snaptubeapp/videoextractor/##' | head -200
+          } > extractor-source/REPORT.txt
+          cat extractor-source/REPORT.txt
+          zip -qr youtube-extractor-smali.zip extractor-source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: youtube-extractor-smali
+          path: |
+            youtube-extractor-smali.zip
+            extractor-source/REPORT.txt
+            extractor-source/manifest.txt
+          if-no-files-found: error
+          retention-days: 7
