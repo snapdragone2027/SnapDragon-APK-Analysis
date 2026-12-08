@@ -1,0 +1,1 @@
+This file records the manual enablement checkpoint for the extractor inspection workflow.
