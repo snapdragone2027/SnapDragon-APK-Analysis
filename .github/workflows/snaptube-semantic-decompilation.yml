@@ -128,8 +128,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work/output/jadx
+          set +e
           jadx --show-bad-code --threads-count 2 --no-res work/input/snaptube-original.apk -d work/output/jadx
-          find work/output/jadx -type f -name '*.java' | wc -l | tee work/output/jadx-java-file-count.txt
+          jadx_status=$?
+          set -e
+          echo "$jadx_status" > work/output/jadx-exit-code.txt
+          java_count="$(find work/output/jadx -type f -name '*.java' | wc -l)"
+          echo "$java_count" | tee work/output/jadx-java-file-count.txt
+          if [[ "$java_count" -eq 0 ]]; then
+            echo "::error::JADX produced no Java output (exit code $jadx_status)"
+            exit 1
+          fi
+          if [[ "$jadx_status" -ne 0 ]]; then
+            echo "::warning::JADX reported recoverable decompilation errors (exit code $jadx_status); preserving partial Java output and continuing with complete Smali from Apktool."
+          fi
 
       - name: Decode resources and binary manifest with Apktool
         shell: bash
