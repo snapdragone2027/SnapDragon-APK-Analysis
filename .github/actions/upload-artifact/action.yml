@@ -1,0 +1,5 @@
+name: Upload workflow artifact
+description: Uploads the analysis output using the runner-provided artifact runtime credentials.
+runs:
+  using: node24
+  main: index.js
