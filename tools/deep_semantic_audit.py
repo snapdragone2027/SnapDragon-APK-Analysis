@@ -65,7 +65,7 @@ for p in files:
                     if len(evidence[name]) >= 1800: break
 
 manifest = {"available":False,"package":None,"permissions":[],"activities":[],"services":[],"receivers":[],"providers":[]}
-mf = root / "AndroidManifest.xml"
+mf = root / "apktool" / "AndroidManifest.xml"
 if mf.exists():
     try:
         m = ET.parse(mf).getroot()
