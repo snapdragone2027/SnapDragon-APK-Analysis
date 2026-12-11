@@ -79,7 +79,7 @@ jobs:
           mkdir -p "$HOME/tools"
           echo "$HOME/tools" >> "$GITHUB_PATH"
 
-      - name: Install JADX, Apktool and Baksmali
+      - name: Install JADX and Apktool
         shell: bash
         run: |
           set -euo pipefail
@@ -102,26 +102,18 @@ jobs:
           WRAPPER
           chmod +x "$HOME/tools/apktool"
 
-          curl -fL https://repo1.maven.org/maven2/org/smali/baksmali/2.5.2/baksmali-2.5.2.jar -o "$HOME/tools/baksmali.jar"
-          cat > "$HOME/tools/baksmali" <<'WRAPPER'
-          #!/usr/bin/env bash
-          exec java -cp "$HOME/tools/baksmali.jar" org.jf.baksmali.Main "$@"
-          WRAPPER
-          chmod +x "$HOME/tools/baksmali"
-
           export PATH="$jadx_dir:$HOME/tools:$PATH"
           echo "$jadx_dir" >> "$GITHUB_PATH"
           echo "$HOME/tools" >> "$GITHUB_PATH"
           command -v jadx
           jadx --version
           apktool --version
-          baksmali --version
 
       - name: Extract APK and DEX files
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p work/output/apk-extracted work/output/smali
+          mkdir -p work/output/apk-extracted
           unzip -q work/input/snaptube-original.apk -d work/output/apk-extracted
           find work/output/apk-extracted -maxdepth 1 -type f -name 'classes*.dex' -print | sort -V > work/dex-list.txt
           dex_count="$(wc -l < work/dex-list.txt)"
@@ -130,11 +122,6 @@ jobs:
             cat work/dex-list.txt
             exit 1
           fi
-          while IFS= read -r dex; do
-            name="$(basename "$dex" .dex)"
-            mkdir -p "work/output/smali/$name"
-            baksmali disassemble "$dex" -o "work/output/smali/$name"
-          done < work/dex-list.txt
 
       - name: Decompile all DEX code with JADX
         shell: bash
@@ -183,7 +170,7 @@ jobs:
             echo "- Input bytes: $(stat -c '%s' work/input/snaptube-original.apk)"
             echo "- DEX files: $(wc -l < work/dex-list.txt)"
             echo "- JADX Java files: $(cat work/output/jadx-java-file-count.txt)"
-            echo "- Decompiled Smali directories: $(find work/output/smali -mindepth 1 -maxdepth 1 -type d | wc -l)"
+            echo "- Apktool Smali directories: $(find work/output/apktool -mindepth 1 -maxdepth 1 -type d -name "smali*" | wc -l)"
             echo "- Native libraries: $(find work/output/apk-extracted/lib -type f -name '*.so' 2>/dev/null | wc -l)"
             echo
             echo "JADX output is best-effort reconstructed Java. Validate critical behavior against Smali and runtime evidence."
