@@ -70,6 +70,11 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y openjdk-21-jdk-headless unzip zip jq file binutils git-lfs
+          java21="/usr/lib/jvm/java-21-openjdk-amd64/bin"
+          if [[ -x "$java21/java" ]]; then
+            sudo update-alternatives --set java "$java21/java"
+            sudo update-alternatives --set javac "$java21/javac"
+          fi
           java -version
           mkdir -p "$HOME/tools"
           echo "$HOME/tools" >> "$GITHUB_PATH"
@@ -78,23 +83,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$HOME/tools/jadx"
           jadx_url="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest | jq -r '[.assets[] | select(.name | test("^jadx-[0-9].*\\.zip$"))][0].browser_download_url')"
           test -n "$jadx_url" && test "$jadx_url" != "null"
           curl -fL "$jadx_url" -o /tmp/jadx.zip
           unzip -q /tmp/jadx.zip -d "$HOME/tools/jadx"
-          echo "$HOME/tools/jadx/bin" >> "$GITHUB_PATH"
+          jadx_bin="$(find "$HOME/tools/jadx" -type f -path '*/bin/jadx' -print -quit)"
+          test -n "$jadx_bin"
+          chmod +x "$jadx_bin"
+          jadx_dir="$(dirname "$jadx_bin")"
 
           apktool_url="$(curl -fsSL https://api.github.com/repos/iBotPeaches/Apktool/releases/latest | jq -r '[.assets[] | select(.name | test("^apktool_.*\\.jar$"))][0].browser_download_url')"
           test -n "$apktool_url" && test "$apktool_url" != "null"
           curl -fL "$apktool_url" -o "$HOME/tools/apktool.jar"
-          printf '#!/usr/bin/env bash\\nexec java -jar "%s" "$@"\\n' "$HOME/tools/apktool.jar" > "$HOME/tools/apktool"
+          cat > "$HOME/tools/apktool" <<'WRAPPER'
+          #!/usr/bin/env bash
+          exec java -jar "$HOME/tools/apktool.jar" "$@"
+          WRAPPER
           chmod +x "$HOME/tools/apktool"
-          echo "$HOME/tools" >> "$GITHUB_PATH"
 
           curl -fL https://repo1.maven.org/maven2/org/smali/baksmali/2.5.2/baksmali-2.5.2.jar -o "$HOME/tools/baksmali.jar"
-          printf '#!/usr/bin/env bash\\nexec java -jar "%s" "$@"\\n' "$HOME/tools/baksmali.jar" > "$HOME/tools/baksmali"
+          cat > "$HOME/tools/baksmali" <<'WRAPPER'
+          #!/usr/bin/env bash
+          exec java -jar "$HOME/tools/baksmali.jar" "$@"
+          WRAPPER
           chmod +x "$HOME/tools/baksmali"
 
+          export PATH="$jadx_dir:$HOME/tools:$PATH"
+          echo "$jadx_dir" >> "$GITHUB_PATH"
+          echo "$HOME/tools" >> "$GITHUB_PATH"
+          command -v jadx
           jadx --version
           apktool --version
           baksmali --version
