@@ -13,7 +13,7 @@ on:
         default: true
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: snaptube-semantic-decompilation
@@ -190,9 +190,35 @@ jobs:
           } > work/output/ANALYSIS_RUN.md
           (cd work/output && find . -type f -print0 | sort -z | xargs -0 sha256sum) > work/output/SHA256SUMS.txt
 
-      - name: Install artifact client
+      - name: Package complete semantic analysis bundle
         shell: bash
-        run: npm install --no-save @actions/artifact@2.2.2
+        run: |
+          set -euo pipefail
+          cd work
+          zip -qr -1 "../snaptube-semantic-analysis-${GITHUB_RUN_NUMBER}.zip" output
+          cd ..
+          sha256sum "snaptube-semantic-analysis-${GITHUB_RUN_NUMBER}.zip" > "snaptube-semantic-analysis-${GITHUB_RUN_NUMBER}.zip.sha256"
+          ls -lh "snaptube-semantic-analysis-${GITHUB_RUN_NUMBER}.zip"*
 
-      - name: Upload complete semantic analysis bundle
-        uses: ./.github/actions/upload-artifact
+      - name: Publish analysis bundle as a draft GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="analysis-run-${GITHUB_RUN_NUMBER}"
+          title="SnapTube Semantic Analysis ${GITHUB_RUN_NUMBER}"
+          notes="Static analysis of the verified original SnapTube APK.
+
+          Input SHA-256: 4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb
+          Commit: ${GITHUB_SHA}
+          JADX Java output is best-effort; Apktool Smali/resources/manifest are included.
+          Native reports are ELF/symbol/string inventories, not Ghidra decompilation."
+          gh release create "$tag" \
+            "snaptube-semantic-analysis-${GITHUB_RUN_NUMBER}.zip" \
+            "snaptube-semantic-analysis-${GITHUB_RUN_NUMBER}.zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "$title" \
+            --notes "$notes" \
+            --target "$GITHUB_SHA"
