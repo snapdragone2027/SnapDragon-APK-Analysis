@@ -1,6 +1,9 @@
 name: SnapTube Semantic Decompilation
 
 on:
+  push:
+    branches:
+      - semantic-decompilation
   workflow_dispatch:
     inputs:
       include_native_inventory:
