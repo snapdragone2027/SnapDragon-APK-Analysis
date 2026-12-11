@@ -213,7 +213,7 @@ jobs:
           walk(root);
           if (!files.length) throw new Error('Analysis output is empty');
           (async () => {
-            const client = artifact.create();
+            const client = new artifact.DefaultArtifactClient();
             const name = 'snaptube-semantic-analysis-' + process.env.GITHUB_RUN_NUMBER;
             const result = await client.uploadArtifact(name, files, root, {
               retentionDays: 30,
