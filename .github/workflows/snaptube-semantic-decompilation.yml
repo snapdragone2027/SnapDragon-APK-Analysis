@@ -105,7 +105,7 @@ jobs:
           curl -fL https://repo1.maven.org/maven2/org/smali/baksmali/2.5.2/baksmali-2.5.2.jar -o "$HOME/tools/baksmali.jar"
           cat > "$HOME/tools/baksmali" <<'WRAPPER'
           #!/usr/bin/env bash
-          exec java -jar "$HOME/tools/baksmali.jar" "$@"
+          exec java -cp "$HOME/tools/baksmali.jar" org.jf.baksmali.Main "$@"
           WRAPPER
           chmod +x "$HOME/tools/baksmali"
 
