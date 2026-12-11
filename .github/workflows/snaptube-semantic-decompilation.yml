@@ -1,9 +1,6 @@
 name: SnapTube Semantic Decompilation
 
 on:
-  push:
-    branches:
-      - semantic-decompilation
   workflow_dispatch:
     inputs:
       include_native_inventory:
@@ -190,36 +187,9 @@ jobs:
           } > work/output/ANALYSIS_RUN.md
           (cd work/output && find . -type f -print0 | sort -z | xargs -0 sha256sum) > work/output/SHA256SUMS.txt
 
-      - name: Upload complete semantic analysis bundle without external Actions
+      - name: Install artifact client
         shell: bash
-        env:
-          ACTIONS_RUNTIME_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          npm install --no-save @actions/artifact@2.2.2
-          cat > /tmp/upload-artifact.cjs <<'NODE'
-          const fs = require('fs');
-          const path = require('path');
-          const artifact = require('@actions/artifact');
-          const root = path.resolve('work/output');
-          const files = [];
-          function walk(dir) {
-            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-              const full = path.join(dir, entry.name);
-              if (entry.isDirectory()) walk(full);
-              else if (entry.isFile()) files.push(full);
-            }
-          }
-          walk(root);
-          if (!files.length) throw new Error('Analysis output is empty');
-          (async () => {
-            const client = new artifact.DefaultArtifactClient();
-            const name = 'snaptube-semantic-analysis-' + process.env.GITHUB_RUN_NUMBER;
-            const result = await client.uploadArtifact(name, files, root, {
-              retentionDays: 30,
-              compressionLevel: 6
-            });
-            console.log(JSON.stringify(result));
-          })().catch(error => { console.error(error); process.exit(1); });
-          NODE
-          NODE_PATH="$GITHUB_WORKSPACE/node_modules" node /tmp/upload-artifact.cjs
+        run: npm install --no-save @actions/artifact@2.2.2
+
+      - name: Upload complete semantic analysis bundle
+        uses: ./.github/actions/upload-artifact
