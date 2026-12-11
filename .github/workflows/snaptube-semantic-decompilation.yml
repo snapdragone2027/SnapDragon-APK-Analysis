@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - semantic-decompilation
+      - deep-semantic-audit
   workflow_dispatch:
     inputs:
       include_native_inventory:
@@ -170,6 +171,14 @@ jobs:
             } > "work/output/native/$safe.txt"
           done < <(find work/output/apk-extracted/lib -type f -name '*.so' 2>/dev/null | sort)
           find work/output/apk-extracted/lib -type f -name '*.so' | sort > work/output/native/native-library-list.txt
+
+      - name: Run deep semantic audit over Java, Smali and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/deep_semantic_audit.py work/output
+          test -s work/output/deep-audit/DEEP_AUDIT_REPORT.md
+          test -s work/output/deep-audit/DEEP_AUDIT_SUMMARY.json
 
       - name: Produce analysis manifest and checksums
         shell: bash
