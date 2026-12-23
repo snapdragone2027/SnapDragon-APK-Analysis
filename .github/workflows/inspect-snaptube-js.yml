@@ -16,8 +16,8 @@ jobs:
         run: |
           set -euo pipefail
           cat base.apk.part0 base.apk.part1 base.apk.part2 > base.apk
-          test "$(wc -c < base.apk | tr -d ' ')" = "30409307"
-          echo "4b21af96d5d33ba856b3cc127ed9ee07e782cae67d8b6e5d0cc670da1ba6d7fb  base.apk" | sha256sum -c -
+          test "$(wc -c < base.apk | tr -d ' ')" = "27069296"
+          echo "1c0e960d5197702271cc46740c411351472ebf666e208d08e00560b494b62400  base.apk" | sha256sum -c -
       - name: Decode APK and inventory JavaScript and extractor sources
         shell: bash
         run: |
